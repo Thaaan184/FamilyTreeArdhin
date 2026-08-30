@@ -133,26 +133,33 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       if (marriagesRes.error) throw marriagesRes.error;
       if (relsRes.error) throw relsRes.error;
 
-      let currentMembers = members;
-      let currentMarriages = marriages;
-      let currentRelationships = relationships;
-      let currentConfig = config;
-
       if (membersRes.data && membersRes.data.length > 0) {
-        currentMembers = membersRes.data as Member[];
-        setMembers(currentMembers);
+        setMembers(membersRes.data as Member[]);
+        try {
+          localStorage.setItem(STORAGE_KEYS.MEMBERS, JSON.stringify(membersRes.data));
+        } catch (e) {
+          console.warn(e);
+        }
       }
       if (marriagesRes.data) {
-        currentMarriages = marriagesRes.data as Marriage[];
-        setMarriages(currentMarriages);
+        setMarriages(marriagesRes.data as Marriage[]);
+        try {
+          localStorage.setItem(STORAGE_KEYS.MARRIAGES, JSON.stringify(marriagesRes.data));
+        } catch (e) {
+          console.warn(e);
+        }
       }
       if (relsRes.data) {
-        currentRelationships = relsRes.data as Relationship[];
-        setRelationships(currentRelationships);
+        setRelationships(relsRes.data as Relationship[]);
+        try {
+          localStorage.setItem(STORAGE_KEYS.RELATIONSHIPS, JSON.stringify(relsRes.data));
+        } catch (e) {
+          console.warn(e);
+        }
       }
       if (configRes.data) {
         const cfg = configRes.data;
-        currentConfig = {
+        const mappedCfg: FamilyConfig = {
           familyTitle: cfg.family_title || defaultFamilyConfig.familyTitle,
           familySubtitle: cfg.family_subtitle || defaultFamilyConfig.familySubtitle,
           establishedYear: cfg.established_year || defaultFamilyConfig.establishedYear,
@@ -161,10 +168,14 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
           contactPrivacy: Boolean(cfg.contact_privacy),
           adminPin: cfg.admin_pin || defaultFamilyConfig.adminPin,
         };
-        setConfig(currentConfig);
+        setConfig(mappedCfg);
+        try {
+          localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(mappedCfg));
+        } catch (e) {
+          console.warn(e);
+        }
       }
 
-      saveStateToStorage(currentMembers, currentMarriages, currentRelationships, currentConfig);
       setIsCloudConnected(true);
       setCloudStatusMessage('Tersinkronisasi dengan Supabase');
       setIsCloudSyncing(false);
@@ -176,7 +187,7 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       setIsCloudSyncing(false);
       return false;
     }
-  }, [members, marriages, relationships, config, saveStateToStorage]);
+  }, []);
 
   // Push all local data to Supabase (e.g. for initial migration or restore)
   const pushLocalDataToCloud = async (): Promise<{ success: boolean; message: string }> => {
@@ -264,16 +275,23 @@ export function FamilyProvider({ children }: { children: ReactNode }) {
       console.warn("Could not load from localStorage:", e);
     }
 
-    // 2. Check health and fetch cloud data
-    checkSupabaseHealth().then(({ connected }) => {
-      setIsCloudConnected(connected);
-      if (connected) {
-        syncCloudData();
-      } else {
-        setCloudStatusMessage(isSupabaseConfigured() ? 'Gagal menghubungi server Supabase' : 'Mode Offline / LocalStorage');
-      }
-    });
-  }, [syncCloudData]);
+    // 2. Check health and fetch cloud data once
+    if (isSupabaseConfigured()) {
+      checkSupabaseHealth().then(({ connected }) => {
+        setIsCloudConnected(connected);
+        if (connected) {
+          syncCloudData();
+        } else {
+          setCloudStatusMessage('Gagal menghubungi server Supabase');
+        }
+      });
+    } else {
+      setIsCloudConnected(false);
+      setCloudStatusMessage('Mode Offline / LocalStorage');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
 
   const selectMember = (id: string | null) => {
     setSelectedMemberId(id);
